@@ -1,0 +1,1807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111827" />
+  <title>QuickNotes — Samsung Notes-Style with Self-Destruct &amp; Camera QuickNote</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --sidebar: #f8fafc;
+      --card-border: #e2e8f0;
+      --border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --placeholder: #94a3b8;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #f1f5f9;
+      --secondary-foreground: #0f172a;
+      --accent: #3b82f6;
+      --link: #2563eb;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b0f19;
+        --content: #111827;
+        --card: #151c2c;
+        --sidebar: #0f172a;
+        --card-border: #263042;
+        --border: #263042;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --placeholder: #64748b;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --secondary: #1e293b;
+        --secondary-foreground: #f1f5f9;
+        --accent: #60a5fa;
+        --link: #60a5fa;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+      }
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Subtle tactile note card interaction */
+    .note-card {
+      transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+    }
+    .note-card:hover {
+      transform: translateY(-1px);
+      border-color: var(--primary);
+    }
+    .note-card:active {
+      transform: scale(0.99);
+    }
+
+    /* Camera shutter flash */
+    @keyframes shutterFlash {
+      0% { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+    .shutter-flash {
+      animation: shutterFlash 280ms ease-out forwards;
+    }
+
+    /* Viewfinder rule-of-thirds grid */
+    .vf-grid {
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.22) 1px, transparent 1px);
+      background-size: 33.333% 33.333%;
+    }
+
+    /* Toast slide-in */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-in {
+      animation: toastIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Subtle destructible badge pulse when < 5 min */
+    @keyframes urgentPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+    .urgent-pulse {
+      animation: urgentPulse 1.4s ease-in-out infinite;
+    }
+
+    /* Custom checkbox styling */
+    .check-item input[type="checkbox"] {
+      accent-color: var(--primary);
+      width: 17px;
+      height: 17px;
+      cursor: pointer;
+    }
+
+    /* Ensure datetime-local picker fits nicely in both themes */
+    input[type="datetime-local"] {
+      color-scheme: light dark;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div id="app" class="min-h-full flex flex-col max-w-6xl mx-auto">
+
+    <!-- ==================== HEADER ==================== -->
+    <header class="sticky top-0 z-20 bg-[var(--background)]/95 backdrop-blur border-b border-[var(--border)] px-4 sm:px-6 pt-3 pb-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-2xl bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0 shadow-sm">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-lg font-semibold leading-tight tracking-tight truncate">QuickNotes</h1>
+            <p id="header-subtitle" class="text-xs text-[var(--muted-foreground)] leading-tight truncate">0 notes</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-open-camera-top" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs font-medium transition cursor-pointer"
+            title="Start camera with Add to QuickNote">
+            <svg class="w-4 h-4 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+            <span class="hidden sm:inline">Camera</span>
+          </button>
+
+          <button id="btn-toggle-view" type="button"
+            class="p-2 rounded-full border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition cursor-pointer"
+            title="Toggle Grid / List view" aria-label="Toggle view">
+            <svg id="icon-view-grid" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>
+            </svg>
+            <svg id="icon-view-list" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+              <circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Search + Filter Strip -->
+      <div class="mt-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div class="relative flex-1 min-w-0">
+          <svg class="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="search-input" type="search" placeholder="Search notes, checklists, or tags..."
+            class="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+        </div>
+
+        <nav id="filter-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap pb-0.5 sm:pb-0" aria-label="Note filters">
+          <button data-filter="all" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer">All</button>
+          <button data-filter="quick" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer">QuickNotes</button>
+          <button data-filter="destruct" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer">Destructible</button>
+          <button data-filter="pinned" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer">Pinned</button>
+          <button data-filter="destroyed" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer">Destroyed Log</button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- ==================== MAIN CONTENT ==================== -->
+    <main class="flex-1 px-4 sm:px-6 py-4 pb-28">
+      <!-- Active Scheduled Destruction Notice -->
+      <div id="destruct-banner" class="hidden mb-4 px-3.5 py-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-3 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <svg class="w-4 h-4 text-[var(--warning)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2c.5 4 4 6 4 10a4 4 0 1 1-8 0c0-2 1-3.5 2-5 .2 1.2 1 2 1 2 .5-2 1-4.5 1-7z"/>
+          </svg>
+          <span id="destruct-banner-text" class="truncate text-[var(--foreground)]"></span>
+        </div>
+        <button id="btn-banner-view" type="button" class="text-[var(--primary)] font-medium shrink-0 cursor-pointer hover:underline">View</button>
+      </div>
+
+      <!-- Notes Container -->
+      <div id="notes-container"></div>
+
+      <!-- Destroyed Audit Log Container -->
+      <div id="destroyed-container" class="hidden"></div>
+    </main>
+
+    <!-- ==================== FLOATING ACTION BUTTONS ==================== -->
+    <div class="fixed bottom-5 right-5 z-30 flex items-center gap-2.5">
+      <button id="btn-fab-camera" type="button"
+        class="h-12 px-4 rounded-full bg-[var(--card)] border border-[var(--border)] shadow-lg flex items-center gap-2 text-sm font-medium hover:border-[var(--primary)] active:scale-95 transition cursor-pointer"
+        title="Open Camera (with Add to QuickNote)">
+        <svg class="w-5 h-5 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <span>Quick Cam</span>
+      </button>
+
+      <button id="btn-fab-new" type="button"
+        class="h-12 w-12 sm:w-auto sm:px-5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-lg flex items-center justify-center gap-2 text-sm font-semibold hover:opacity-95 active:scale-95 transition cursor-pointer"
+        title="Create new note" aria-label="New note">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span class="hidden sm:inline">New Note</span>
+      </button>
+    </div>
+
+    <!-- ==================== NOTE EDITOR SHEET/MODAL ==================== -->
+    <div id="editor-modal" class="fixed inset-0 z-40 hidden bg-[var(--background)] sm:bg-black/45 sm:backdrop-blur-xs flex sm:items-center sm:justify-center sm:p-4">
+      <div class="w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl bg-[var(--background)] sm:bg-[var(--card)] sm:border sm:border-[var(--border)] sm:rounded-3xl sm:shadow-2xl flex flex-col overflow-hidden">
+
+        <!-- Editor Top Bar -->
+        <div class="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 border-b border-[var(--border)] shrink-0">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <button id="editor-close" type="button" class="p-2 rounded-full hover:bg-[var(--secondary)] transition cursor-pointer" aria-label="Back to notes">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
+            <span id="editor-save-state" class="text-xs text-[var(--muted-foreground)] truncate">Saved</span>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <button id="editor-toggle-quick" type="button"
+              class="px-2.5 py-1.5 rounded-full text-xs font-medium border border-[var(--border)] flex items-center gap-1 transition cursor-pointer"
+              title="Mark as QuickNote">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+              <span class="hidden sm:inline">QuickNote</span>
+            </button>
+
+            <button id="editor-toggle-pin" type="button"
+              class="p-2 rounded-full hover:bg-[var(--secondary)] border border-transparent transition cursor-pointer"
+              title="Pin note" aria-label="Pin note">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+              </svg>
+            </button>
+
+            <button id="editor-toggle-destruct-panel" type="button"
+              class="px-2.5 py-1.5 rounded-full text-xs font-medium border border-[var(--border)] flex items-center gap-1 transition cursor-pointer"
+              title="Schedule self-destruct date & time">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+              </svg>
+              <span class="hidden sm:inline">Destruct</span>
+            </button>
+
+            <button id="editor-delete" type="button"
+              class="p-2 rounded-full hover:bg-[var(--secondary)] text-[var(--error)] transition cursor-pointer"
+              title="Delete note now" aria-label="Delete note">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scheduled Self-Destruct Configuration Drawer -->
+        <div id="destruct-panel" class="hidden border-b border-[var(--border)] bg-[var(--content)] px-4 py-3 space-y-2.5 shrink-0">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <svg class="w-4 h-4 text-[var(--warning)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+              </svg>
+              <div>
+                <p class="text-xs font-semibold">Scheduled Self-Destruct</p>
+                <p class="text-xs text-[var(--muted-foreground)]">Automatically &amp; permanently deleted at the date/time below.</p>
+              </div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input id="destruct-enabled" type="checkbox" class="sr-only peer" />
+              <div class="w-10 h-6 rounded-full bg-[var(--border)] peer-checked:bg-[var(--warning)] transition relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+
+          <div id="destruct-controls" class="space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <label for="destruct-datetime" class="text-xs font-medium text-[var(--muted-foreground)] sm:w-28 shrink-0">Expire date/time</label>
+              <input id="destruct-datetime" type="datetime-local"
+                class="flex-1 px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs focus:outline-none focus:border-[var(--primary)]" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs text-[var(--muted-foreground)] mr-1">Set to:</span>
+            <button type="button" id="preset-keep-permanent" class="px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--success)] transition cursor-pointer">Keep permanently</button>
+            <button type="button" data-offset-min="15" class="preset-dt px-2.5 py-1 rounded-full text-xs border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">+15m</button>
+            <button type="button" data-offset-min="60" class="preset-dt px-2.5 py-1 rounded-full text-xs border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">+1h</button>
+            <button type="button" data-offset-special="tonight" class="preset-dt px-2.5 py-1 rounded-full text-xs border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">Tonight 11:59 PM</button>
+            <button type="button" data-offset-special="tomorrow9" class="preset-dt px-2.5 py-1 rounded-full text-xs border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">Tomorrow 9 AM</button>
+            <button type="button" data-offset-min="10080" class="preset-dt px-2.5 py-1 rounded-full text-xs border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">+7 days</button>
+          </div>
+
+          <p id="destruct-live-status" class="text-xs font-medium text-[var(--warning)]"></p>
+        </div>
+
+        <!-- Editor Scrollable Body -->
+        <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+          <div class="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+            <span id="editor-meta"></span>
+            <span id="editor-destruct-chip" class="hidden px-2 py-0.5 rounded-full font-medium"></span>
+          </div>
+
+          <input id="editor-title" type="text" placeholder="Title"
+            class="w-full bg-transparent text-xl sm:text-2xl font-semibold tracking-tight placeholder:text-[var(--placeholder)] focus:outline-none" />
+
+          <!-- Attached Photos / Sketches Gallery -->
+          <div id="editor-attachments" class="hidden grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+
+          <!-- Interactive Checklist Section -->
+          <div id="editor-checklist" class="hidden space-y-2"></div>
+
+          <!-- Freeform Body -->
+          <textarea id="editor-body" rows="8" placeholder="Start typing your note..."
+            class="w-full bg-transparent text-sm leading-relaxed placeholder:text-[var(--placeholder)] focus:outline-none resize-none min-h-[180px]"></textarea>
+        </div>
+
+        <!-- Editor Bottom Toolbar (Samsung Notes style) -->
+        <div class="border-t border-[var(--border)] bg-[var(--card)] px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shrink-0">
+          <div class="flex items-center gap-1">
+            <button id="tool-add-check" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-[var(--secondary)] transition cursor-pointer shrink-0" title="Add checklist item">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+              </svg>
+              <span>Checklist</span>
+            </button>
+
+            <button id="tool-open-camera" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-[var(--secondary)] transition cursor-pointer shrink-0" title="Take photo with camera">
+              <svg class="w-4 h-4 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                <circle cx="12" cy="13" r="4"/>
+              </svg>
+              <span>Camera</span>
+            </button>
+
+            <button id="tool-upload-photo" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-[var(--secondary)] transition cursor-pointer shrink-0" title="Attach image from device">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+              </svg>
+              <span>Photo</span>
+            </button>
+
+            <button id="tool-open-sketch" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-[var(--secondary)] transition cursor-pointer shrink-0" title="Draw a freehand sketch">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/>
+              </svg>
+              <span>Sketch</span>
+            </button>
+          </div>
+
+          <!-- Accent Dot Tags -->
+          <div class="flex items-center gap-1.5 shrink-0 pl-2">
+            <button type="button" data-color="default" class="color-dot w-5 h-5 rounded-full border-2 border-[var(--border)] bg-[var(--card)] cursor-pointer" title="Default"></button>
+            <button type="button" data-color="amber" class="color-dot w-5 h-5 rounded-full border-2 border-transparent bg-amber-400/70 cursor-pointer" title="Amber"></button>
+            <button type="button" data-color="emerald" class="color-dot w-5 h-5 rounded-full border-2 border-transparent bg-emerald-400/70 cursor-pointer" title="Mint"></button>
+            <button type="button" data-color="sky" class="color-dot w-5 h-5 rounded-full border-2 border-transparent bg-sky-400/70 cursor-pointer" title="Sky"></button>
+            <button type="button" data-color="rose" class="color-dot w-5 h-5 rounded-full border-2 border-transparent bg-rose-400/70 cursor-pointer" title="Rose"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== CAMERA VIEWFINDER OVERLAY ==================== -->
+    <div id="camera-modal" class="fixed inset-0 z-50 hidden bg-black flex flex-col text-white select-none">
+      <!-- Top Camera Bar -->
+      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 to-transparent relative z-10">
+        <button id="cam-close" type="button" class="p-2 rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer" aria-label="Close camera">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+
+        <div class="flex items-center gap-2">
+          <span id="cam-mode-badge" class="px-2.5 py-1 rounded-full text-xs font-medium bg-white/15 backdrop-blur">Photo</span>
+          <button id="cam-toggle-grid" type="button" class="p-2 rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer" title="Toggle rule-of-thirds grid">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/>
+              <line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/>
+            </svg>
+          </button>
+          <button id="cam-switch" type="button" class="p-2 rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer" title="Switch front/rear camera">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 11a8.1 8.1 0 0 0-15.5-2m-.5-4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Viewfinder Stage -->
+      <div class="relative flex-1 overflow-hidden flex items-center justify-center bg-neutral-950">
+        <video id="cam-video" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+        <canvas id="cam-sim-canvas" class="w-full h-full object-cover hidden"></canvas>
+        <div id="cam-grid-overlay" class="absolute inset-0 vf-grid pointer-events-none hidden"></div>
+        <div id="cam-flash" class="absolute inset-0 bg-white pointer-events-none opacity-0"></div>
+
+        <!-- Status notice when simulated / no hardware camera -->
+        <div id="cam-fallback-pill" class="hidden absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 backdrop-blur border border-white/15 text-xs text-white/90 whitespace-nowrap">
+          Simulated Viewfinder · Upload or tap shutter to test
+        </div>
+
+        <!-- Post-capture review (shown only when Add to QuickNote is OFF) -->
+        <div id="cam-review" class="hidden absolute inset-0 bg-black/95 flex flex-col items-center justify-center p-4 gap-4 z-20">
+          <img id="cam-review-img" alt="Captured photo preview" class="max-h-[60vh] max-w-full rounded-2xl border border-white/15 object-contain" />
+          <div class="flex flex-wrap items-center justify-center gap-2.5">
+            <button id="cam-review-retake" type="button" class="px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-medium cursor-pointer">Retake</button>
+            <button id="cam-review-new-note" type="button" class="px-4 py-2.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Save to New Note</button>
+            <button id="cam-review-attach" type="button" class="hidden px-4 py-2.5 rounded-full bg-white text-black text-xs font-semibold cursor-pointer">Attach to Open Note</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PRE-CAPTURE "ADD TO QUICKNOTE" CONTROL BAR -->
+      <div class="bg-gradient-to-t from-black via-black/95 to-black/75 px-4 pt-3 pb-6 space-y-3 relative z-10">
+        <!-- Prominent Pre-Capture Toggle -->
+        <div class="flex flex-col items-center gap-2">
+          <button id="cam-quicknote-toggle" type="button" aria-pressed="false"
+            class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full border text-xs font-semibold transition-all cursor-pointer shadow-lg">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+            <span id="cam-quicknote-label">Add to QuickNote: OFF</span>
+          </button>
+
+          <!-- Target & Quick Caption when Armed -->
+          <div id="cam-quicknote-options" class="hidden w-full max-w-sm flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-white/10 backdrop-blur rounded-2xl p-2 border border-white/15">
+            <select id="cam-quicknote-target"
+              class="flex-1 bg-black/60 text-white border border-white/20 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none">
+              <option value="new">New QuickNote</option>
+              <option value="latest">Append to latest QuickNote</option>
+            </select>
+            <input id="cam-quicknote-caption" type="text" placeholder="Optional caption..."
+              class="flex-1 bg-black/60 text-white placeholder:text-white/50 border border-white/20 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Shutter Row -->
+        <div class="flex items-center justify-around max-w-sm mx-auto pt-1">
+          <!-- Upload existing photo from device -->
+          <button id="cam-upload-btn" type="button"
+            class="w-12 h-12 rounded-2xl bg-white/12 hover:bg-white/22 border border-white/15 flex items-center justify-center transition cursor-pointer"
+            title="Pick photo from gallery">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+            </svg>
+          </button>
+
+          <!-- Main Shutter Button -->
+          <button id="cam-shutter" type="button"
+            class="w-[74px] h-[74px] rounded-full border-4 border-white p-1.5 flex items-center justify-center active:scale-95 transition cursor-pointer"
+            aria-label="Take picture">
+            <span id="cam-shutter-core" class="w-full h-full rounded-full bg-white transition-colors flex items-center justify-center">
+              <svg id="cam-shutter-bolt" class="w-6 h-6 text-amber-950 hidden" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+            </span>
+          </button>
+
+          <!-- Shot counter / jump to latest captured QuickNote -->
+          <button id="cam-open-latest" type="button"
+            class="w-12 h-12 rounded-2xl bg-white/12 hover:bg-white/22 border border-white/15 flex flex-col items-center justify-center text-xs transition cursor-pointer relative"
+            title="Open captured QuickNote">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+            </svg>
+            <span id="cam-shot-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-amber-400 text-amber-950 text-xs font-bold flex items-center justify-center">0</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SKETCH PAD MODAL (S-Pen Style) ==================== -->
+    <div id="sketch-modal" class="fixed inset-0 z-50 hidden bg-black/55 backdrop-blur-xs flex items-center justify-center p-3">
+      <div class="w-full max-w-xl bg-[var(--card)] border border-[var(--border)] rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+          <h2 class="text-sm font-semibold">Quick Sketch</h2>
+          <div class="flex items-center gap-2">
+            <button id="sketch-clear" type="button" class="px-2.5 py-1 rounded-full text-xs border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Clear</button>
+            <button id="sketch-cancel" type="button" class="px-2.5 py-1 rounded-full text-xs border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Cancel</button>
+            <button id="sketch-save" type="button" class="px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Insert</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 px-4 py-2 border-b border-[var(--border)] text-xs">
+          <span class="text-[var(--muted-foreground)]">Ink:</span>
+          <button type="button" data-ink="#111827" class="ink-dot w-5 h-5 rounded-full bg-neutral-900 border-2 border-[var(--primary)] cursor-pointer"></button>
+          <button type="button" data-ink="#2563eb" class="ink-dot w-5 h-5 rounded-full bg-blue-600 border-2 border-transparent cursor-pointer"></button>
+          <button type="button" data-ink="#dc2626" class="ink-dot w-5 h-5 rounded-full bg-red-600 border-2 border-transparent cursor-pointer"></button>
+          <button type="button" data-ink="#059669" class="ink-dot w-5 h-5 rounded-full bg-emerald-600 border-2 border-transparent cursor-pointer"></button>
+          <span class="text-[var(--muted-foreground)] ml-3">Size:</span>
+          <input id="sketch-size" type="range" min="2" max="12" value="4" class="w-24 accent-[var(--primary)]" />
+        </div>
+        <div class="bg-white p-2">
+          <canvas id="sketch-canvas" width="600" height="360" class="w-full h-[280px] sm:h-[320px] touch-none rounded-xl border border-neutral-200 cursor-crosshair"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hidden file inputs -->
+    <input id="file-input-editor" type="file" accept="image/*" class="hidden" />
+    <input id="file-input-camera" type="file" accept="image/*" capture="environment" class="hidden" />
+
+    <!-- Toast Container -->
+    <div id="toast" class="hidden fixed bottom-22 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xl flex items-center gap-3 text-xs font-medium toast-in">
+      <span id="toast-msg" class="truncate"></span>
+      <button id="toast-action" type="button" class="hidden text-[var(--primary)] font-semibold shrink-0 cursor-pointer hover:underline"></button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'quicknotes_app_v1';
+      const LOG_KEY = 'quicknotes_destroyed_log_v1';
+
+      const ACCENT_MAP = {
+        default: { bar: 'bg-transparent', dot: 'border-[var(--border)]' },
+        amber: { bar: 'bg-amber-400', dot: 'border-amber-400' },
+        emerald: { bar: 'bg-emerald-400', dot: 'border-emerald-400' },
+        sky: { bar: 'bg-sky-400', dot: 'border-sky-400' },
+        rose: { bar: 'bg-rose-400', dot: 'border-rose-400' }
+      };
+
+      // ---------- State ----------
+      let notes = [];
+      let destroyedLog = [];
+      let activeFilter = 'all';
+      let viewMode = 'grid';
+      let searchQuery = '';
+      let activeNoteId = null;
+      let saveTimer = null;
+
+      // Camera state
+      let camStream = null;
+      let camUsingSim = false;
+      let camFacing = 'environment';
+      let camSimRaf = null;
+      let camAddToQuickNote = false;
+      let camShotCount = 0;
+      let camLastQuickNoteId = null;
+      let camPendingDataUrl = null;
+      let camGridOn = false;
+      let camReturnToNoteId = null;
+
+      // Sketch state
+      let sketchInk = '#111827';
+      let sketchDrawing = false;
+      let sketchHasStroke = false;
+
+      // Toast state
+      let toastTimer = null;
+      let toastCallback = null;
+
+      // ---------- Helpers ----------
+      const $ = (id) => document.getElementById(id);
+      const uid = () => 'n_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+
+      function toDatetimeLocalValue(ts) {
+        if (!ts) return '';
+        const d = new Date(ts);
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function formatShortDate(ts) {
+        const d = new Date(ts);
+        return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      }
+
+      function formatCountdown(ms) {
+        if (ms <= 0) return 'Destroying now…';
+        const totalSec = Math.floor(ms / 1000);
+        const days = Math.floor(totalSec / 86400);
+        const hrs = Math.floor((totalSec % 86400) / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        if (days > 0) return `${days}d ${hrs}h left`;
+        if (hrs > 0) return `${hrs}h ${mins}m left`;
+        if (mins > 0) return `${mins}m ${secs}s left`;
+        return `${secs}s left`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, (m) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[m]));
+      }
+
+      function showToast(msg, actionLabel, onAction) {
+        clearTimeout(toastTimer);
+        $('toast-msg').textContent = msg;
+        toastCallback = onAction || null;
+        const btn = $('toast-action');
+        if (actionLabel && onAction) {
+          btn.textContent = actionLabel;
+          btn.classList.remove('hidden');
+        } else {
+          btn.classList.add('hidden');
+        }
+        const t = $('toast');
+        t.classList.remove('hidden');
+        t.classList.remove('toast-in');
+        void t.offsetWidth;
+        t.classList.add('toast-in');
+        toastTimer = setTimeout(() => t.classList.add('hidden'), actionLabel ? 5000 : 2800);
+      }
+
+      $('toast-action').addEventListener('click', () => {
+        $('toast').classList.add('hidden');
+        if (toastCallback) toastCallback();
+      });
+
+      // ---------- Persistence & Seed Data ----------
+      function saveAll() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+          localStorage.setItem(LOG_KEY, JSON.stringify(destroyedLog.slice(0, 50)));
+        } catch (err) {
+          showToast('Storage almost full — try removing large photos');
+        }
+      }
+
+      function seedData() {
+        const now = Date.now();
+        return [
+          {
+            id: uid(),
+            title: 'Weekend Errands',
+            body: 'Pick up cold brew beans before heading home.',
+            checklist: [
+              { id: uid(), text: 'Hardware store — picture hooks', done: true },
+              { id: uid(), text: 'Drop off dry cleaning', done: false },
+              { id: uid(), text: 'Buy USB-C braided cable', done: false }
+            ],
+            attachments: [],
+            color: 'emerald',
+            pinned: true,
+            isQuickNote: false,
+            destroyAt: null,
+            createdAt: now - 3600 * 1000 * 6,
+            updatedAt: now - 3600 * 1000 * 2
+          },
+          {
+            id: uid(),
+            title: 'Door & Wi-Fi Temp Code',
+            body: 'Guest lock code: 4829#\nWi-Fi: CedarHouse-Guest / winter-pine-91\n\nScheduled to permanently self-destruct automatically.',
+            checklist: [],
+            attachments: [],
+            color: 'amber',
+            pinned: false,
+            isQuickNote: false,
+            destroyAt: now + 1000 * 60 * 48, // 48 min from now
+            createdAt: now - 1000 * 60 * 12,
+            updatedAt: now - 1000 * 60 * 12
+          },
+          {
+            id: uid(),
+            title: 'QuickNote · Meeting Snap Ideas',
+            body: 'Use Quick Cam with "Add to QuickNote" switched ON before snapping whiteboards or receipts so they land straight here without extra taps.',
+            checklist: [],
+            attachments: [],
+            color: 'sky',
+            pinned: false,
+            isQuickNote: true,
+            destroyAt: null,
+            createdAt: now - 1000 * 60 * 95,
+            updatedAt: now - 1000 * 60 * 40
+          },
+          {
+            id: uid(),
+            title: 'Parking Spot Reminder',
+            body: 'Level P3, Row C, next to the north elevator. Expires tonight.',
+            checklist: [],
+            attachments: [],
+            color: 'default',
+            pinned: false,
+            isQuickNote: true,
+            destroyAt: now + 1000 * 60 * 60 * 5,
+            createdAt: now - 1000 * 60 * 20,
+            updatedAt: now - 1000 * 60 * 20
+          }
+        ];
+      }
+
+      function loadAll() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const rawLog = localStorage.getItem(LOG_KEY);
+          destroyedLog = rawLog ? JSON.parse(rawLog) : [];
+          if (raw) {
+            notes = JSON.parse(raw);
+          } else {
+            notes = seedData();
+            saveAll();
+          }
+        } catch {
+          notes = seedData();
+          destroyedLog = [];
+        }
+      }
+
+      // ---------- Self-Destruct Sweep ----------
+      function sweepExpiredNotes(silent = false) {
+        const now = Date.now();
+        const expired = notes.filter((n) => n.destroyAt && n.destroyAt <= now);
+        if (!expired.length) {
+          updateCountdownsInPlace();
+          return;
+        }
+
+        const expiredIds = new Set(expired.map((n) => n.id));
+        expired.forEach((n) => {
+          destroyedLog.unshift({
+            id: n.id,
+            destroyedAt: now,
+            scheduledFor: n.destroyAt,
+            reason: 'Scheduled expiration'
+          });
+        });
+        notes = notes.filter((n) => !expiredIds.has(n.id));
+        saveAll();
+
+        if (activeNoteId && expiredIds.has(activeNoteId)) {
+          closeEditor();
+          showToast('This note reached its scheduled expiration and was destroyed');
+        } else if (!silent) {
+          showToast(
+            expired.length === 1
+              ? '1 scheduled note was permanently destroyed'
+              : `${expired.length} scheduled notes were permanently destroyed`
+          );
+        }
+
+        render();
+      }
+
+      function updateCountdownsInPlace() {
+        const now = Date.now();
+        document.querySelectorAll('[data-destroy-ts]').forEach((el) => {
+          const ts = Number(el.dataset.destroyTs);
+          const rem = ts - now;
+          el.textContent = formatCountdown(rem);
+          if (rem <= 5 * 60 * 1000) {
+            el.classList.add('text-[var(--error)]', 'urgent-pulse');
+            el.classList.remove('text-[var(--warning)]');
+          } else {
+            el.classList.add('text-[var(--warning)]');
+            el.classList.remove('text-[var(--error)]', 'urgent-pulse');
+          }
+        });
+
+        // Update active editor status if open
+        if (activeNoteId) {
+          const n = notes.find((x) => x.id === activeNoteId);
+          if (n && n.destroyAt) {
+            const rem = n.destroyAt - now;
+            $('destruct-live-status').textContent =
+              `Destroys on ${formatShortDate(n.destroyAt)} · ${formatCountdown(rem)}`;
+            const chip = $('editor-destruct-chip');
+            chip.classList.remove('hidden');
+            chip.textContent = formatCountdown(rem);
+            chip.className = `px-2 py-0.5 rounded-full text-xs font-medium ${
+              rem <= 5 * 60 * 1000
+                ? 'bg-[var(--error)]/15 text-[var(--error)] urgent-pulse'
+                : 'bg-[var(--warning)]/15 text-[var(--warning)]'
+            }`;
+          }
+        }
+
+        updateDestructBanner();
+      }
+
+      function updateDestructBanner() {
+        const now = Date.now();
+        const soon = notes
+          .filter((n) => n.destroyAt && n.destroyAt > now)
+          .sort((a, b) => a.destroyAt - b.destroyAt);
+        const banner = $('destruct-banner');
+        if (soon.length && activeFilter !== 'destroyed') {
+          const next = soon[0];
+          const label = next.title.trim() || 'Untitled note';
+          $('destruct-banner-text').innerHTML =
+            `<strong>${soon.length}</strong> destructible note${soon.length > 1 ? 's' : ''} · Next: <em>${escapeHtml(label)}</em> (${formatCountdown(next.destroyAt - now)})`;
+          banner.classList.remove('hidden');
+          $('btn-banner-view').onclick = () => {
+            activeFilter = 'destruct';
+            render();
+          };
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+
+      // ---------- Filtering & Rendering ----------
+      function getFilteredNotes() {
+        const q = searchQuery.trim().toLowerCase();
+        return notes
+          .filter((n) => {
+            if (activeFilter === 'quick' && !n.isQuickNote) return false;
+            if (activeFilter === 'destruct' && !n.destroyAt) return false;
+            if (activeFilter === 'pinned' && !n.pinned) return false;
+            if (!q) return true;
+            const inTitle = (n.title || '').toLowerCase().includes(q);
+            const inBody = (n.body || '').toLowerCase().includes(q);
+            const inChecks = (n.checklist || []).some((c) => c.text.toLowerCase().includes(q));
+            return inTitle || inBody || inChecks;
+          })
+          .sort((a, b) => {
+            if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+            return (b.updatedAt || 0) - (a.updatedAt || 0);
+          });
+      }
+
+      function renderFilterPills() {
+        document.querySelectorAll('.filter-pill').forEach((btn) => {
+          const active = btn.dataset.filter === activeFilter;
+          btn.className = active
+            ? 'filter-pill px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer'
+            : 'filter-pill px-3 py-1.5 rounded-full text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer';
+        });
+      }
+
+      function noteCardHtml(n) {
+        const now = Date.now();
+        const accent = ACCENT_MAP[n.color] || ACCENT_MAP.default;
+        const doneCount = (n.checklist || []).filter((c) => c.done).length;
+        const totalChecks = (n.checklist || []).length;
+        const thumbs = (n.attachments || []).slice(0, 3);
+        const rem = n.destroyAt ? n.destroyAt - now : null;
+        const isUrgent = rem !== null && rem <= 5 * 60 * 1000;
+
+        return `
+          <article data-open-id="${n.id}" class="note-card relative bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between">
+            ${n.color && n.color !== 'default' ? `<div class="h-1.5 w-full ${accent.bar}"></div>` : ''}
+            <div class="p-4 flex flex-col gap-2.5 flex-1">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-sm font-semibold leading-snug line-clamp-2 min-w-0">${escapeHtml(n.title || 'Untitled')}</h3>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${n.pinned ? `<svg class="w-3.5 h-3.5 text-[var(--primary)]" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>` : ''}
+                </div>
+              </div>
+
+              ${n.body ? `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed line-clamp-3 whitespace-pre-line">${escapeHtml(n.body)}</p>` : ''}
+
+              ${totalChecks ? `
+                <div class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+                  <svg class="w-3.5 h-3.5 text-[var(--success)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                  </svg>
+                  <span>${doneCount}/${totalChecks} completed</span>
+                </div>
+              ` : ''}
+
+              ${thumbs.length ? `
+                <div class="flex items-center gap-1.5 pt-0.5">
+                  ${thumbs.map((a) => `<img src="${a.dataUrl}" alt="${escapeHtml(a.caption || 'Attachment')}" class="w-14 h-14 rounded-xl object-cover border border-[var(--border)]" />`).join('')}
+                  ${n.attachments.length > 3 ? `<span class="text-xs text-[var(--muted-foreground)] font-medium pl-1">+${n.attachments.length - 3}</span>` : ''}
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="px-4 py-2.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-1.5 min-w-0">
+                ${n.isQuickNote ? `<span class="px-2 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary)] font-medium">QuickNote</span>` : ''}
+                <span class="text-[var(--muted-foreground)] truncate">${formatShortDate(n.updatedAt)}</span>
+              </div>
+
+              ${n.destroyAt ? `
+                <span class="inline-flex items-center gap-1 font-medium ${isUrgent ? 'text-[var(--error)] urgent-pulse' : 'text-[var(--warning)]'}">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                  </svg>
+                  <span data-destroy-ts="${n.destroyAt}">${formatCountdown(rem)}</span>
+                </span>
+              ` : ''}
+            </div>
+          </article>
+        `;
+      }
+
+      function render() {
+        renderFilterPills();
+        updateDestructBanner();
+
+        const destCount = notes.filter((n) => n.destroyAt).length;
+        const quickCount = notes.filter((n) => n.isQuickNote).length;
+        $('header-subtitle').textContent =
+          `${notes.length} note${notes.length !== 1 ? 's' : ''} · ${quickCount} QuickNote${quickCount !== 1 ? 's' : ''} · ${destCount} scheduled to destroy`;
+
+        const notesBox = $('notes-container');
+        const logBox = $('destroyed-container');
+
+        if (activeFilter === 'destroyed') {
+          notesBox.classList.add('hidden');
+          logBox.classList.remove('hidden');
+          if (!destroyedLog.length) {
+            logBox.innerHTML = `
+              <div class="py-16 text-center space-y-2">
+                <p class="text-sm font-medium">No destroyed notes yet</p>
+                <p class="text-xs text-[var(--muted-foreground)]">When a scheduled note reaches its expiration date/time, only its timestamp is logged here—content is permanently purged.</p>
+              </div>`;
+          } else {
+            logBox.innerHTML = `
+              <div class="flex items-center justify-between mb-3">
+                <p class="text-xs text-[var(--muted-foreground)]">Privacy audit log (content is never stored after destruction)</p>
+                <button id="btn-clear-log" type="button" class="text-xs text-[var(--error)] font-medium hover:underline cursor-pointer">Clear log</button>
+              </div>
+              <div class="space-y-2">
+                ${destroyedLog.map((item) => `
+                  <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="w-2 h-2 rounded-full bg-[var(--error)] shrink-0"></span>
+                      <div class="min-w-0">
+                        <p class="font-medium truncate">Note permanently destroyed</p>
+                        <p class="text-[var(--muted-foreground)]">Scheduled for ${formatShortDate(item.scheduledFor)}</p>
+                      </div>
+                    </div>
+                    <span class="text-[var(--muted-foreground)] shrink-0">${formatShortDate(item.destroyedAt)}</span>
+                  </div>
+                `).join('')}
+              </div>`;
+            const clr = $('btn-clear-log');
+            if (clr) {
+              clr.onclick = () => {
+                destroyedLog = [];
+                saveAll();
+                render();
+                showToast('Destroyed log cleared');
+              };
+            }
+          }
+          return;
+        }
+
+        logBox.classList.add('hidden');
+        notesBox.classList.remove('hidden');
+
+        const filtered = getFilteredNotes();
+        if (!filtered.length) {
+          notesBox.innerHTML = `
+            <div class="py-16 text-center space-y-3">
+              <p class="text-sm font-medium">No matching notes</p>
+              <p class="text-xs text-[var(--muted-foreground)]">Create a note or launch Quick Cam with <strong>Add to QuickNote</strong> enabled.</p>
+              <div class="flex items-center justify-center gap-2 pt-1">
+                <button id="empty-new-note" type="button" class="px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">New Note</button>
+                <button id="empty-open-cam" type="button" class="px-4 py-2 rounded-full border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">Open Quick Cam</button>
+              </div>
+            </div>`;
+          $('empty-new-note').onclick = () => openEditor(createNote());
+          $('empty-open-cam').onclick = () => openCamera(null);
+          return;
+        }
+
+        const layoutClass = viewMode === 'grid'
+          ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+          : 'flex flex-col gap-2.5 max-w-3xl';
+
+        notesBox.innerHTML = `<div class="${layoutClass}">${filtered.map(noteCardHtml).join('')}</div>`;
+        notesBox.querySelectorAll('[data-open-id]').forEach((card) => {
+          card.addEventListener('click', () => openEditor(card.dataset.openId));
+        });
+      }
+
+      // ---------- Note CRUD ----------
+      function createNote(overrides = {}) {
+        const now = Date.now();
+        const note = {
+          id: uid(),
+          title: '',
+          body: '',
+          checklist: [],
+          attachments: [],
+          color: 'default',
+          pinned: false,
+          isQuickNote: false,
+          destroyAt: null,
+          createdAt: now,
+          updatedAt: now,
+          ...overrides
+        };
+        notes.unshift(note);
+        saveAll();
+        return note.id;
+      }
+
+      function scheduleSave() {
+        $('editor-save-state').textContent = 'Saving…';
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          saveAll();
+          $('editor-save-state').textContent = 'Saved';
+        }, 250);
+      }
+
+      // ---------- Editor ----------
+      function openEditor(noteId, openDestructDrawer = false) {
+        const n = notes.find((x) => x.id === noteId);
+        if (!n) return;
+        activeNoteId = noteId;
+
+        $('editor-title').value = n.title || '';
+        $('editor-body').value = n.body || '';
+        $('editor-meta').textContent = `Updated ${formatShortDate(n.updatedAt)}`;
+        $('editor-save-state').textContent = 'Saved';
+
+        syncEditorHeaderButtons(n);
+        renderEditorAttachments(n);
+        renderEditorChecklist(n);
+        syncDestructPanel(n);
+
+        if (openDestructDrawer) {
+          $('destruct-panel').classList.remove('hidden');
+        } else {
+          $('destruct-panel').classList.add('hidden');
+        }
+
+        $('editor-modal').classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+      }
+
+      function closeEditor() {
+        if (activeNoteId) {
+          const n = notes.find((x) => x.id === activeNoteId);
+          // Drop completely empty accidental blank notes
+          if (n && !n.title.trim() && !n.body.trim() && !n.checklist.length && !n.attachments.length && !n.destroyAt) {
+            notes = notes.filter((x) => x.id !== activeNoteId);
+          }
+          saveAll();
+        }
+        activeNoteId = null;
+        $('editor-modal').classList.add('hidden');
+        document.body.style.overflow = '';
+        render();
+      }
+
+      function syncEditorHeaderButtons(n) {
+        const pinBtn = $('editor-toggle-pin');
+        pinBtn.className = n.pinned
+          ? 'p-2 rounded-full bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30 transition cursor-pointer'
+          : 'p-2 rounded-full hover:bg-[var(--secondary)] border border-transparent transition cursor-pointer';
+
+        const qBtn = $('editor-toggle-quick');
+        qBtn.className = n.isQuickNote
+          ? 'px-2.5 py-1.5 rounded-full text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)] flex items-center gap-1 transition cursor-pointer'
+          : 'px-2.5 py-1.5 rounded-full text-xs font-medium border border-[var(--border)] flex items-center gap-1 transition cursor-pointer';
+
+        const dBtn = $('editor-toggle-destruct-panel');
+        dBtn.className = n.destroyAt
+          ? 'px-2.5 py-1.5 rounded-full text-xs font-semibold border border-[var(--warning)] bg-[var(--warning)]/15 text-[var(--warning)] flex items-center gap-1 transition cursor-pointer'
+          : 'px-2.5 py-1.5 rounded-full text-xs font-medium border border-[var(--border)] flex items-center gap-1 transition cursor-pointer';
+
+        document.querySelectorAll('.color-dot').forEach((dot) => {
+          dot.classList.toggle('ring-2', dot.dataset.color === (n.color || 'default'));
+          dot.classList.toggle('ring-[var(--primary)]', dot.dataset.color === (n.color || 'default'));
+          dot.classList.toggle('ring-offset-1', dot.dataset.color === (n.color || 'default'));
+        });
+      }
+
+      function syncDestructPanel(n) {
+        const enabled = Boolean(n.destroyAt);
+        $('destruct-enabled').checked = enabled;
+        $('destruct-controls').classList.toggle('hidden', !enabled);
+        $('destruct-datetime').value = enabled ? toDatetimeLocalValue(n.destroyAt) : '';
+
+        const keepBtn = $('preset-keep-permanent');
+        keepBtn.className = enabled
+          ? 'px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--success)] transition cursor-pointer'
+          : 'px-2.5 py-1 rounded-full text-xs font-semibold border border-[var(--success)] bg-[var(--success)]/15 text-[var(--success)] transition cursor-pointer';
+
+        const statusEl = $('destruct-live-status');
+        const chip = $('editor-destruct-chip');
+        if (enabled) {
+          const rem = n.destroyAt - Date.now();
+          statusEl.className = 'text-xs font-medium text-[var(--warning)]';
+          statusEl.textContent =
+            `Destroys on ${formatShortDate(n.destroyAt)} · ${formatCountdown(rem)}`;
+          chip.classList.remove('hidden');
+          chip.textContent = formatCountdown(rem);
+          chip.className = `px-2 py-0.5 rounded-full text-xs font-medium ${
+            rem <= 5 * 60 * 1000
+              ? 'bg-[var(--error)]/15 text-[var(--error)] urgent-pulse'
+              : 'bg-[var(--warning)]/15 text-[var(--warning)]'
+          }`;
+        } else {
+          statusEl.className = 'text-xs font-medium text-[var(--success)]';
+          statusEl.textContent = 'Kept permanently — auto-destruct is off.';
+          chip.classList.add('hidden');
+        }
+      }
+
+      function renderEditorAttachments(n) {
+        const box = $('editor-attachments');
+        if (!n.attachments || !n.attachments.length) {
+          box.classList.add('hidden');
+          box.innerHTML = '';
+          return;
+        }
+        box.classList.remove('hidden');
+        box.innerHTML = n.attachments.map((att, idx) => `
+          <div class="relative group rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--content)]">
+            <img src="${att.dataUrl}" alt="${escapeHtml(att.caption || 'Attachment')}" class="w-full h-32 sm:h-36 object-cover" />
+            <button data-remove-att="${idx}" type="button"
+              class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center opacity-90 sm:opacity-0 group-hover:opacity-100 transition cursor-pointer"
+              title="Remove attachment">&times;</button>
+            ${att.caption ? `<p class="px-2 py-1 text-xs text-[var(--muted-foreground)] truncate">${escapeHtml(att.caption)}</p>` : ''}
+          </div>
+        `).join('');
+        box.querySelectorAll('[data-remove-att]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            n.attachments.splice(Number(btn.dataset.removeAtt), 1);
+            n.updatedAt = Date.now();
+            renderEditorAttachments(n);
+            scheduleSave();
+          });
+        });
+      }
+
+      function renderEditorChecklist(n) {
+        const box = $('editor-checklist');
+        if (!n.checklist || !n.checklist.length) {
+          box.classList.add('hidden');
+          box.innerHTML = '';
+          return;
+        }
+        box.classList.remove('hidden');
+        box.innerHTML = n.checklist.map((item, idx) => `
+          <div class="check-item flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <input type="checkbox" data-check-toggle="${idx}" ${item.done ? 'checked' : ''} />
+            <input type="text" data-check-text="${idx}" value="${escapeHtml(item.text)}" placeholder="To-do item..."
+              class="flex-1 bg-transparent text-sm focus:outline-none ${item.done ? 'line-through text-[var(--muted-foreground)]' : ''}" />
+            <button type="button" data-check-remove="${idx}" class="text-[var(--muted-foreground)] hover:text-[var(--error)] px-1 cursor-pointer" title="Remove item">&times;</button>
+          </div>
+        `).join('');
+
+        box.querySelectorAll('[data-check-toggle]').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            const idx = Number(cb.dataset.checkToggle);
+            n.checklist[idx].done = cb.checked;
+            n.updatedAt = Date.now();
+            renderEditorChecklist(n);
+            scheduleSave();
+          });
+        });
+        box.querySelectorAll('[data-check-text]').forEach((inp) => {
+          inp.addEventListener('input', () => {
+            const idx = Number(inp.dataset.checkText);
+            n.checklist[idx].text = inp.value;
+            n.updatedAt = Date.now();
+            scheduleSave();
+          });
+        });
+        box.querySelectorAll('[data-check-remove]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.checkRemove);
+            n.checklist.splice(idx, 1);
+            n.updatedAt = Date.now();
+            renderEditorChecklist(n);
+            scheduleSave();
+          });
+        });
+      }
+
+      // Wire editor events
+      $('editor-close').addEventListener('click', closeEditor);
+      $('editor-title').addEventListener('input', (e) => {
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (!n) return;
+        n.title = e.target.value;
+        n.updatedAt = Date.now();
+        scheduleSave();
+      });
+      $('editor-body').addEventListener('input', (e) => {
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (!n) return;
+        n.body = e.target.value;
+        n.updatedAt = Date.now();
+        scheduleSave();
+      });
+      $('editor-toggle-pin').addEventListener('click', () => {
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (!n) return;
+        n.pinned = !n.pinned;
+        n.updatedAt = Date.now();
+        syncEditorHeaderButtons(n);
+        scheduleSave();
+      });
+      $('editor-toggle-quick').addEventListener('click', () => {
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (!n) return;
+        n.isQuickNote = !n.isQuickNote;
+        n.updatedAt = Date.now();
+        syncEditorHeaderButtons(n);
+        scheduleSave();
+        showToast(n.isQuickNote ? 'Marked as QuickNote' : 'Removed from QuickNotes');
+      });
+      $('editor-toggle-destruct-panel').addEventListener('click', () => {
+        $('destruct-panel').classList.toggle('hidden');
+      });
+      $('editor-delete').addEventListener('click', () => {
+        if (!activeNoteId) return;
+        notes = notes.filter((x) => x.id !== activeNoteId);
+        activeNoteId = null;
+        saveAll();
+        $('editor-modal').classList.add('hidden');
+        document.body.style.overflow = '';
+        render();
+        showToast('Note deleted');
+      });
+
+      // Scheduled Self-Destruct controls
+      $('destruct-enabled').addEventListener('change', (e) => {
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (!n) return;
+        if (e.target.checked) {
+          // Default to 1 hour from now so user has a valid scheduled date/time immediately
+          n.destroyAt = Date.now() + 60 * 60 * 1000;
+        } else {
+          n.destroyAt = null;
+        }
+        n.updatedAt = Date.now();
+        syncDestructPanel(n);
+        syncEditorHeaderButtons(n);
+        scheduleSave();
+      });
+
+      $('destruct-datetime').addEventListener('change', (e) => {
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (!n || !e.target.value) return;
+        const ts = new Date(e.target.value).getTime();
+        if (Number.isNaN(ts)) return;
+        if (ts <= Date.now()) {
+          showToast('Pick a future date and time');
+          e.target.value = toDatetimeLocalValue(Date.now() + 15 * 60 * 1000);
+          return;
+        }
+        n.destroyAt = ts;
+        n.updatedAt = Date.now();
+        syncDestructPanel(n);
+        syncEditorHeaderButtons(n);
+        scheduleSave();
+      });
+
+      $('preset-keep-permanent').addEventListener('click', () => {
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (!n) return;
+        n.destroyAt = null;
+        n.updatedAt = Date.now();
+        syncDestructPanel(n);
+        syncEditorHeaderButtons(n);
+        scheduleSave();
+        showToast('Note set to keep permanently');
+      });
+
+      document.querySelectorAll('.preset-dt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const n = notes.find((x) => x.id === activeNoteId);
+          if (!n) return;
+          const d = new Date();
+          if (btn.dataset.offsetMin) {
+            d.setMinutes(d.getMinutes() + Number(btn.dataset.offsetMin));
+          } else if (btn.dataset.offsetSpecial === 'tonight') {
+            d.setHours(23, 59, 0, 0);
+            if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+          } else if (btn.dataset.offsetSpecial === 'tomorrow9') {
+            d.setDate(d.getDate() + 1);
+            d.setHours(9, 0, 0, 0);
+          }
+          n.destroyAt = d.getTime();
+          n.updatedAt = Date.now();
+          syncDestructPanel(n);
+          syncEditorHeaderButtons(n);
+          scheduleSave();
+        });
+      });
+
+      // Editor Toolbar
+      $('tool-add-check').addEventListener('click', () => {
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (!n) return;
+        n.checklist = n.checklist || [];
+        n.checklist.push({ id: uid(), text: '', done: false });
+        n.updatedAt = Date.now();
+        renderEditorChecklist(n);
+        scheduleSave();
+        const inputs = $('editor-checklist').querySelectorAll('input[type="text"]');
+        if (inputs.length) inputs[inputs.length - 1].focus();
+      });
+
+      $('tool-open-camera').addEventListener('click', () => openCamera(activeNoteId));
+      $('tool-upload-photo').addEventListener('click', () => $('file-input-editor').click());
+      $('tool-open-sketch').addEventListener('click', openSketch);
+
+      document.querySelectorAll('.color-dot').forEach((dot) => {
+        dot.addEventListener('click', () => {
+          const n = notes.find((x) => x.id === activeNoteId);
+          if (!n) return;
+          n.color = dot.dataset.color;
+          n.updatedAt = Date.now();
+          syncEditorHeaderButtons(n);
+          scheduleSave();
+        });
+      });
+
+      function compressImageFile(file, cb) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 960;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const scale = Math.min(maxDim / width, maxDim / height);
+              width = Math.round(width * scale);
+              height = Math.round(height * scale);
+            }
+            const c = document.createElement('canvas');
+            c.width = width;
+            c.height = height;
+            c.getContext('2d').drawImage(img, 0, 0, width, height);
+            cb(c.toDataURL('image/jpeg', 0.78));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      $('file-input-editor').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file || !activeNoteId) return;
+        compressImageFile(file, (dataUrl) => {
+          const n = notes.find((x) => x.id === activeNoteId);
+          if (!n) return;
+          n.attachments.push({ id: uid(), dataUrl, caption: '', createdAt: Date.now() });
+          n.updatedAt = Date.now();
+          renderEditorAttachments(n);
+          scheduleSave();
+          showToast('Photo attached');
+        });
+        e.target.value = '';
+      });
+
+      // ---------- CAMERA WITH PRE-CAPTURE "ADD TO QUICKNOTE" ----------
+      function syncCameraQuickNoteUI() {
+        const btn = $('cam-quicknote-toggle');
+        const label = $('cam-quicknote-label');
+        const opts = $('cam-quicknote-options');
+        const core = $('cam-shutter-core');
+        const bolt = $('cam-shutter-bolt');
+
+        btn.setAttribute('aria-pressed', String(camAddToQuickNote));
+        if (camAddToQuickNote) {
+          btn.className = 'inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full border border-amber-300 bg-amber-400 text-amber-950 text-xs font-bold transition-all cursor-pointer shadow-lg';
+          label.textContent = 'Add to QuickNote: ON';
+          opts.classList.remove('hidden');
+          core.className = 'w-full h-full rounded-full bg-amber-400 transition-colors flex items-center justify-center';
+          bolt.classList.remove('hidden');
+        } else {
+          btn.className = 'inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full border border-white/30 bg-white/12 text-white text-xs font-semibold backdrop-blur transition-all cursor-pointer hover:bg-white/20';
+          label.textContent = 'Add to QuickNote: OFF';
+          opts.classList.add('hidden');
+          core.className = 'w-full h-full rounded-full bg-white transition-colors flex items-center justify-center';
+          bolt.classList.add('hidden');
+        }
+
+        const badge = $('cam-shot-badge');
+        if (camShotCount > 0) {
+          badge.textContent = String(camShotCount);
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+
+      function startSimulatedViewfinder() {
+        camUsingSim = true;
+        $('cam-video').classList.add('hidden');
+        const canvas = $('cam-sim-canvas');
+        canvas.classList.remove('hidden');
+        $('cam-fallback-pill').classList.remove('hidden');
+
+        const ctx = canvas.getContext('2d');
+        let t = 0;
+
+        function drawFrame() {
+          const rect = canvas.getBoundingClientRect();
+          const w = Math.max(360, Math.round(rect.width || 480));
+          const h = Math.max(480, Math.round(rect.height || 640));
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+
+          // Studio dusk gradient background
+          const grad = ctx.createLinearGradient(0, 0, w, h);
+          grad.addColorStop(0, '#0f172a');
+          grad.addColorStop(0.55, '#1e293b');
+          grad.addColorStop(1, '#090d16');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle moving focus subject card (simulating a desk note/whiteboard)
+          const cx = w / 2 + Math.sin(t * 0.015) * 8;
+          const cy = h / 2 + Math.cos(t * 0.012) * 5;
+          const cardW = Math.min(w * 0.68, 300);
+          const cardH = Math.min(h * 0.44, 210);
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(Math.sin(t * 0.01) * 0.018);
+
+          // Card shadow & paper
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.fillRect(-cardW / 2 + 8, -cardH / 2 + 12, cardW, cardH);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-cardW / 2, -cardH / 2, cardW, cardH);
+
+          // Mock whiteboard/receipt text lines
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 16px system-ui, sans-serif';
+          ctx.fillText('Quick Capture Preview', -cardW / 2 + 20, -cardH / 2 + 36);
+          ctx.fillStyle = '#475569';
+          ctx.font = '13px monospace';
+          const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          ctx.fillText(`Frame: ${stamp}`, -cardW / 2 + 20, -cardH / 2 + 62);
+          ctx.fillStyle = '#cbd5e1';
+          for (let i = 0; i < 4; i++) {
+            ctx.fillRect(-cardW / 2 + 20, -cardH / 2 + 86 + i * 24, cardW * (i === 3 ? 0.48 : 0.78), 8);
+          }
+          ctx.restore();
+
+          // Autofocus brackets
+          const bw = Math.min(w * 0.76, 330);
+          const bh = Math.min(h * 0.5, 240);
+          ctx.strokeStyle = camAddToQuickNote ? 'rgba(251,191,36,0.9)' : 'rgba(255,255,255,0.65)';
+          ctx.lineWidth = 2;
+          const leg = 20;
+          const x0 = w / 2 - bw / 2, y0 = h / 2 - bh / 2;
+          const x1 = w / 2 + bw / 2, y1 = h / 2 + bh / 2;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0 + leg); ctx.lineTo(x0, y0); ctx.lineTo(x0 + leg, y0);
+          ctx.moveTo(x1 - leg, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + leg);
+          ctx.moveTo(x0, y1 - leg); ctx.lineTo(x0, y1); ctx.lineTo(x0 + leg, y1);
+          ctx.moveTo(x1 - leg, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - leg);
+          ctx.stroke();
+
+          t++;
+          camSimRaf = requestAnimationFrame(drawFrame);
+        }
+        cancelAnimationFrame(camSimRaf);
+        drawFrame();
+      }
+
+      async function startCameraStream() {
+        stopCameraStream();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          startSimulatedViewfinder();
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: camFacing },
+            audio: false
+          });
+          camStream = stream;
+          camUsingSim = false;
+          const video = $('cam-video');
+          video.srcObject = stream;
+          video.classList.remove('hidden');
+          $('cam-sim-canvas').classList.add('hidden');
+          $('cam-fallback-pill').classList.add('hidden');
+          await video.play();
+        } catch {
+          startSimulatedViewfinder();
+        }
+      }
+
+      function stopCameraStream() {
+        cancelAnimationFrame(camSimRaf);
+        camSimRaf = null;
+        if (camStream) {
+          camStream.getTracks().forEach((tr) => tr.stop());
+          camStream = null;
+        }
+      }
+
+      function openCamera(returnNoteId = null) {
+        camReturnToNoteId = returnNoteId;
+        camShotCount = 0;
+        camPendingDataUrl = null;
+        $('cam-review').classList.add('hidden');
+        $('cam-quicknote-caption').value = '';
+        syncCameraQuickNoteUI();
+        $('camera-modal').classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        startCameraStream();
+      }
+
+      function closeCamera() {
+        stopCameraStream();
+        $('camera-modal').classList.add('hidden');
+        document.body.style.overflow = activeNoteId ? 'hidden' : '';
+        render();
+      }
+
+      function captureCurrentFrame() {
+        if (!camUsingSim) {
+          const video = $('cam-video');
+          const c = document.createElement('canvas');
+          const w = video.videoWidth || 640;
+          const h = video.videoHeight || 480;
+          c.width = w;
+          c.height = h;
+          c.getContext('2d').drawImage(video, 0, 0, w, h);
+          return c.toDataURL('image/jpeg', 0.8);
+        }
+        const sim = $('cam-sim-canvas');
+        return sim.toDataURL('image/jpeg', 0.82);
+      }
+
+      function triggerFlash() {
+        const f = $('cam-flash');
+        f.classList.remove('shutter-flash');
+        void f.offsetWidth;
+        f.classList.add('shutter-flash');
+      }
+
+      function savePhotoToQuickNote(dataUrl) {
+        const mode = $('cam-quicknote-target').value;
+        const caption = $('cam-quicknote-caption').value.trim();
+        const now = Date.now();
+        let targetNote = null;
+
+        if (mode === 'latest') {
+          targetNote = notes
+            .filter((n) => n.isQuickNote)
+            .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+        }
+
+        if (!targetNote) {
+          const stamp = new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          const id = createNote({
+            title: caption || `QuickNote · ${stamp}`,
+            body: caption ? '' : 'Captured with Quick Cam',
+            isQuickNote: true,
+            color: 'sky'
+          });
+          targetNote = notes.find((x) => x.id === id);
+        }
+
+        targetNote.attachments = targetNote.attachments || [];
+        targetNote.attachments.push({
+          id: uid(),
+          dataUrl,
+          caption: caption || `Snapped ${new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`,
+          createdAt: now
+        });
+        targetNote.updatedAt = now;
+        camLastQuickNoteId = targetNote.id;
+        camShotCount++;
+        saveAll();
+        syncCameraQuickNoteUI();
+        $('cam-quicknote-caption').value = '';
+
+        showToast(`Added to QuickNote "${targetNote.title || 'Untitled'}"`, 'Open Note', () => {
+          closeCamera();
+          openEditor(targetNote.id);
+        });
+      }
+
+      // Wire Camera events
+      $('btn-open-camera-top').addEventListener('click', () => openCamera(null));
+      $('btn-fab-camera').addEventListener('click', () => openCamera(null));
+      $('cam-close').addEventListener('click', closeCamera);
+
+      $('cam-quicknote-toggle').addEventListener('click', () => {
+        camAddToQuickNote = !camAddToQuickNote;
+        syncCameraQuickNoteUI();
+      });
+
+      $('cam-toggle-grid').addEventListener('click', () => {
+        camGridOn = !camGridOn;
+        $('cam-grid-overlay').classList.toggle('hidden', !camGridOn);
+      });
+
+      $('cam-switch').addEventListener('click', () => {
+        camFacing = camFacing === 'environment' ? 'user' : 'environment';
+        if (!camUsingSim) startCameraStream();
+        else showToast(`Switched lens (${camFacing === 'environment' ? 'Rear' : 'Front'})`);
+      });
+
+      $('cam-shutter').addEventListener('click', () => {
+        triggerFlash();
+        const dataUrl = captureCurrentFrame();
+        if (camAddToQuickNote) {
+          savePhotoToQuickNote(dataUrl);
+        } else {
+          camPendingDataUrl = dataUrl;
+          $('cam-review-img').src = dataUrl;
+          $('cam-review-attach').classList.toggle('hidden', !camReturnToNoteId);
+          $('cam-review').classList.remove('hidden');
+        }
+      });
+
+      $('cam-review-retake').addEventListener('click', () => {
+        camPendingDataUrl = null;
+        $('cam-review').classList.add('hidden');
+      });
+
+      $('cam-review-new-note').addEventListener('click', () => {
+        if (!camPendingDataUrl) return;
+        const stamp = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const id = createNote({
+          title: `Photo Note · ${stamp}`,
+          attachments: [{ id: uid(), dataUrl: camPendingDataUrl, caption: '', createdAt: Date.now() }]
+        });
+        camPendingDataUrl = null;
+        closeCamera();
+        openEditor(id);
+      });
+
+      $('cam-review-attach').addEventListener('click', () => {
+        if (!camPendingDataUrl || !camReturnToNoteId) return;
+        const n = notes.find((x) => x.id === camReturnToNoteId);
+        if (n) {
+          n.attachments.push({ id: uid(), dataUrl: camPendingDataUrl, caption: '', createdAt: Date.now() });
+          n.updatedAt = Date.now();
+          saveAll();
+        }
+        const id = camReturnToNoteId;
+        camPendingDataUrl = null;
+        closeCamera();
+        openEditor(id);
+      });
+
+      $('cam-open-latest').addEventListener('click', () => {
+        if (camLastQuickNoteId) {
+          const id = camLastQuickNoteId;
+          closeCamera();
+          openEditor(id);
+        } else {
+          closeCamera();
+          activeFilter = 'quick';
+          render();
+        }
+      });
+
+      $('cam-upload-btn').addEventListener('click', () => $('file-input-camera').click());
+      $('file-input-camera').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        compressImageFile(file, (dataUrl) => {
+          triggerFlash();
+          if (camAddToQuickNote) {
+            savePhotoToQuickNote(dataUrl);
+          } else {
+            camPendingDataUrl = dataUrl;
+            $('cam-review-img').src = dataUrl;
+            $('cam-review-attach').classList.toggle('hidden', !camReturnToNoteId);
+            $('cam-review').classList.remove('hidden');
+          }
+        });
+        e.target.value = '';
+      });
+
+      // ---------- Sketch Pad ----------
+      const sketchCanvas = $('sketch-canvas');
+      const sCtx = sketchCanvas.getContext('2d');
+
+      function resetSketch() {
+        sCtx.fillStyle = '#ffffff';
+        sCtx.fillRect(0, 0, sketchCanvas.width, sketchCanvas.height);
+        sketchHasStroke = false;
+      }
+
+      function getSketchPos(e) {
+        const r = sketchCanvas.getBoundingClientRect();
+        const pt = e.touches ? e.touches[0] : e;
+        return {
+          x: (pt.clientX - r.left) * (sketchCanvas.width / r.width),
+          y: (pt.clientY - r.top) * (sketchCanvas.height / r.height)
+        };
+      }
+
+      function openSketch() {
+        resetSketch();
+        $('sketch-modal').classList.remove('hidden');
+      }
+
+      function closeSketch() {
+        $('sketch-modal').classList.add('hidden');
+      }
+
+      sketchCanvas.addEventListener('pointerdown', (e) => {
+        sketchDrawing = true;
+        sketchHasStroke = true;
+        const p = getSketchPos(e);
+        sCtx.beginPath();
+        sCtx.moveTo(p.x, p.y);
+        sCtx.strokeStyle = sketchInk;
+        sCtx.lineWidth = Number($('sketch-size').value);
+        sCtx.lineCap = 'round';
+        sCtx.lineJoin = 'round';
+      });
+      sketchCanvas.addEventListener('pointermove', (e) => {
+        if (!sketchDrawing) return;
+        const p = getSketchPos(e);
+        sCtx.lineTo(p.x, p.y);
+        sCtx.stroke();
+      });
+      window.addEventListener('pointerup', () => { sketchDrawing = false; });
+
+      document.querySelectorAll('.ink-dot').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sketchInk = btn.dataset.ink;
+          document.querySelectorAll('.ink-dot').forEach((d) => {
+            d.classList.toggle('border-[var(--primary)]', d === btn);
+            d.classList.toggle('border-transparent', d !== btn);
+          });
+        });
+      });
+
+      $('sketch-clear').addEventListener('click', resetSketch);
+      $('sketch-cancel').addEventListener('click', closeSketch);
+      $('sketch-save').addEventListener('click', () => {
+        if (!sketchHasStroke || !activeNoteId) {
+          closeSketch();
+          return;
+        }
+        const n = notes.find((x) => x.id === activeNoteId);
+        if (n) {
+          n.attachments.push({
+            id: uid(),
+            dataUrl: sketchCanvas.toDataURL('image/png'),
+            caption: 'Sketch',
+            createdAt: Date.now()
+          });
+          n.updatedAt = Date.now();
+          renderEditorAttachments(n);
+          scheduleSave();
+          showToast('Sketch inserted');
+        }
+        closeSketch();
+      });
+
+      // ---------- Global Header / Filter Events ----------
+      document.querySelectorAll('.filter-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter;
+          render();
+        });
+      });
+
+      $('search-input').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        render();
+      });
+
+      $('btn-toggle-view').addEventListener('click', () => {
+        viewMode = viewMode === 'grid' ? 'list' : 'grid';
+        $('icon-view-grid').classList.toggle('hidden', viewMode === 'list');
+        $('icon-view-list').classList.toggle('hidden', viewMode === 'grid');
+        render();
+      });
+
+      $('btn-fab-new').addEventListener('click', () => {
+        const id = createNote({ isQuickNote: activeFilter === 'quick' });
+        openEditor(id, activeFilter === 'destruct');
+      });
+
+      // Escape key closes topmost modal
+      window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (!$('sketch-modal').classList.contains('hidden')) closeSketch();
+        else if (!$('camera-modal').classList.contains('hidden')) closeCamera();
+        else if (!$('editor-modal').classList.contains('hidden')) closeEditor();
+      });
+
+      // ---------- Init ----------
+      loadAll();
+      sweepExpiredNotes(true);
+      render();
+      setInterval(() => sweepExpiredNotes(false), 1000);
+    })();
+  </script>
+</body>
+</html>
