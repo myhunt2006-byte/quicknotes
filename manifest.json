@@ -1,0 +1,35 @@
+{
+  "name": "QuickNotes",
+  "short_name": "QuickNotes",
+  "description": "Samsung Notes-style notes with scheduled self-destruct and pre-capture Add to QuickNote camera.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0f19",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quick Cam",
+      "short_name": "Quick Cam",
+      "description": "Open camera with Add to QuickNote enabled",
+      "url": "./?action=camera",
+      "icons": [{ "src": "./icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "New QuickNote",
+      "short_name": "New Note",
+      "description": "Create a new QuickNote",
+      "url": "./?action=new",
+      "icons": [{ "src": "./icon.svg", "sizes": "any" }]
+    }
+  ]
+}
