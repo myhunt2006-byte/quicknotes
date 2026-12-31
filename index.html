@@ -2,8 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#111827" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="QuickNotes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
   <title>QuickNotes — Samsung Notes-Style with Self-Destruct &amp; Camera QuickNote</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -51,7 +58,8 @@
       }
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body { height: 100%; }
+    html, body { height: 100%; overflow-x: hidden; }
+    .safe-pb { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -318,28 +326,28 @@
         </div>
 
         <!-- Editor Scrollable Body -->
-        <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+        <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 py-4 space-y-4">
           <div class="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
             <span id="editor-meta"></span>
-            <span id="editor-destruct-chip" class="hidden px-2 py-0.5 rounded-full font-medium"></span>
+            <span id="editor-destruct-chip" class="hidden px-2 py-0.5 rounded-full font-medium shrink-0"></span>
           </div>
 
           <input id="editor-title" type="text" placeholder="Title"
-            class="w-full bg-transparent text-xl sm:text-2xl font-semibold tracking-tight placeholder:text-[var(--placeholder)] focus:outline-none" />
+            class="w-full min-w-0 bg-transparent text-xl sm:text-2xl font-semibold tracking-tight placeholder:text-[var(--placeholder)] focus:outline-none" />
 
           <!-- Attached Photos / Sketches Gallery -->
-          <div id="editor-attachments" class="hidden grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+          <div id="editor-attachments" class="hidden w-full min-w-0"></div>
 
           <!-- Interactive Checklist Section -->
-          <div id="editor-checklist" class="hidden space-y-2"></div>
+          <div id="editor-checklist" class="hidden space-y-2 w-full min-w-0"></div>
 
           <!-- Freeform Body -->
           <textarea id="editor-body" rows="8" placeholder="Start typing your note..."
-            class="w-full bg-transparent text-sm leading-relaxed placeholder:text-[var(--placeholder)] focus:outline-none resize-none min-h-[180px]"></textarea>
+            class="w-full min-w-0 bg-transparent text-sm leading-relaxed placeholder:text-[var(--placeholder)] focus:outline-none resize-none min-h-[160px]"></textarea>
         </div>
 
         <!-- Editor Bottom Toolbar (Samsung Notes style) -->
-        <div class="border-t border-[var(--border)] bg-[var(--card)] px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shrink-0">
+        <div class="border-t border-[var(--border)] bg-[var(--card)] px-3 sm:px-4 pt-2.5 safe-pb flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shrink-0">
           <div class="flex items-center gap-1">
             <button id="tool-add-check" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-[var(--secondary)] transition cursor-pointer shrink-0" title="Add checklist item">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -522,8 +530,20 @@
     <input id="file-input-editor" type="file" accept="image/*" class="hidden" />
     <input id="file-input-camera" type="file" accept="image/*" capture="environment" class="hidden" />
 
+    <!-- Image Lightbox Modal -->
+    <div id="lightbox-modal" class="fixed inset-0 z-[70] hidden bg-black/92 backdrop-blur-xs flex flex-col items-center justify-center p-4 gap-3">
+      <button id="lightbox-close" type="button" aria-label="Close image preview"
+        class="self-end p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition cursor-pointer">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+      <img id="lightbox-img" alt="Full size attachment" class="max-h-[78vh] max-w-full rounded-2xl object-contain border border-white/15" />
+      <p id="lightbox-caption" class="text-xs text-white/80 text-center max-w-md truncate"></p>
+    </div>
+
     <!-- Toast Container -->
-    <div id="toast" class="hidden fixed bottom-22 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xl flex items-center gap-3 text-xs font-medium toast-in">
+    <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xl flex items-center gap-3 text-xs font-medium toast-in">
       <span id="toast-msg" class="truncate"></span>
       <button id="toast-action" type="button" class="hidden text-[var(--primary)] font-semibold shrink-0 cursor-pointer hover:underline"></button>
     </div>
@@ -873,8 +893,8 @@
               ` : ''}
 
               ${thumbs.length ? `
-                <div class="flex items-center gap-1.5 pt-0.5">
-                  ${thumbs.map((a) => `<img src="${a.dataUrl}" alt="${escapeHtml(a.caption || 'Attachment')}" class="w-14 h-14 rounded-xl object-cover border border-[var(--border)]" />`).join('')}
+                <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  ${thumbs.map((a) => `<img src="${a.dataUrl}" alt="${escapeHtml(a.caption || 'Attachment')}" class="w-14 h-14 shrink-0 rounded-xl object-cover border border-[var(--border)]" />`).join('')}
                   ${n.attachments.length > 3 ? `<span class="text-xs text-[var(--muted-foreground)] font-medium pl-1">+${n.attachments.length - 3}</span>` : ''}
                 </div>
               ` : ''}
@@ -1109,25 +1129,61 @@
         }
       }
 
+      function openLightbox(att) {
+        $('lightbox-img').src = att.dataUrl;
+        $('lightbox-caption').textContent = att.caption || '';
+        $('lightbox-modal').classList.remove('hidden');
+      }
+
+      function closeLightbox() {
+        $('lightbox-modal').classList.add('hidden');
+        $('lightbox-img').src = '';
+      }
+
+      $('lightbox-close').addEventListener('click', closeLightbox);
+      $('lightbox-modal').addEventListener('click', (e) => {
+        if (e.target === $('lightbox-modal')) closeLightbox();
+      });
+
       function renderEditorAttachments(n) {
         const box = $('editor-attachments');
-        if (!n.attachments || !n.attachments.length) {
-          box.classList.add('hidden');
+        const list = n.attachments || [];
+        if (!list.length) {
+          box.className = 'hidden w-full min-w-0';
           box.innerHTML = '';
           return;
         }
-        box.classList.remove('hidden');
-        box.innerHTML = n.attachments.map((att, idx) => `
-          <div class="relative group rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--content)]">
-            <img src="${att.dataUrl}" alt="${escapeHtml(att.caption || 'Attachment')}" class="w-full h-32 sm:h-36 object-cover" />
+        const gridClass = list.length === 1
+          ? 'grid grid-cols-1 gap-2.5 w-full min-w-0'
+          : list.length === 2
+            ? 'grid grid-cols-2 gap-2.5 w-full min-w-0'
+            : 'grid grid-cols-2 sm:grid-cols-3 gap-2.5 w-full min-w-0';
+        const imgClass = list.length === 1
+          ? 'w-full max-h-72 object-cover block cursor-zoom-in'
+          : list.length === 2
+            ? 'w-full aspect-[4/3] object-cover block cursor-zoom-in'
+            : 'w-full aspect-square object-cover block cursor-zoom-in';
+
+        box.className = gridClass;
+        box.innerHTML = list.map((att, idx) => `
+          <div class="relative group min-w-0 rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--content)] flex flex-col">
+            <img data-view-att="${idx}" src="${att.dataUrl}" alt="${escapeHtml(att.caption || 'Attachment')}" class="${imgClass}" />
             <button data-remove-att="${idx}" type="button"
-              class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center opacity-90 sm:opacity-0 group-hover:opacity-100 transition cursor-pointer"
-              title="Remove attachment">&times;</button>
-            ${att.caption ? `<p class="px-2 py-1 text-xs text-[var(--muted-foreground)] truncate">${escapeHtml(att.caption)}</p>` : ''}
+              class="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 hover:bg-black/90 text-white text-base leading-none flex items-center justify-center transition cursor-pointer shadow"
+              aria-label="Remove attachment" title="Remove attachment">&times;</button>
+            ${att.caption ? `<p class="px-2.5 py-1.5 text-xs text-[var(--muted-foreground)] truncate border-t border-[var(--border)]">${escapeHtml(att.caption)}</p>` : ''}
           </div>
         `).join('');
+
+        box.querySelectorAll('[data-view-att]').forEach((img) => {
+          img.addEventListener('click', () => {
+            const att = list[Number(img.dataset.viewAtt)];
+            if (att) openLightbox(att);
+          });
+        });
         box.querySelectorAll('[data-remove-att]').forEach((btn) => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
             n.attachments.splice(Number(btn.dataset.removeAtt), 1);
             n.updatedAt = Date.now();
             renderEditorAttachments(n);
@@ -1791,7 +1847,8 @@
       // Escape key closes topmost modal
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
-        if (!$('sketch-modal').classList.contains('hidden')) closeSketch();
+        if (!$('lightbox-modal').classList.contains('hidden')) closeLightbox();
+        else if (!$('sketch-modal').classList.contains('hidden')) closeSketch();
         else if (!$('camera-modal').classList.contains('hidden')) closeCamera();
         else if (!$('editor-modal').classList.contains('hidden')) closeEditor();
       });
@@ -1801,6 +1858,25 @@
       sweepExpiredNotes(true);
       render();
       setInterval(() => sweepExpiredNotes(false), 1000);
+
+      // Handle PWA app shortcut actions (?action=camera or ?action=new)
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const action = params.get('action');
+        if (action === 'camera') {
+          camAddToQuickNote = true;
+          openCamera(null);
+        } else if (action === 'new') {
+          openEditor(createNote({ isQuickNote: true }));
+        }
+      } catch {}
+
+      // Register offline service worker for installable PWA
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
+      }
     })();
   </script>
 </body>
